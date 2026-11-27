@@ -1,0 +1,5 @@
+node_modules/
+.config-eval.json
+*.log
+__pycache__/
+.DS_Store

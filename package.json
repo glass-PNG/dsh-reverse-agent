@@ -1,0 +1,25 @@
+{
+  "name": "dsh-reverse-agent",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "「逆向工程」Agent 预设：PE/ELF/shellcode/驱动分诊、Android/固件/IoT/Web-JS 逆向方法论，内置 rekit 静态分析工具链与 7 篇 playbook。",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/glass-PNG/dsh-reverse-agent.git"
+  },
+  "homepage": "https://github.com/glass-PNG/dsh-reverse-agent#readme",
+  "keywords": [
+    "dsh",
+    "deepseek-harness",
+    "dsh-bundle",
+    "agent-preset",
+    "reverse-engineering",
+    "rekit"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  }
+}

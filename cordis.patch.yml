@@ -1,0 +1,119 @@
+# 「逆向工程」agent 预设 bundle。
+# 安装后向 profile 插入 preset-reverse 声明行，在新建会话时可选「逆向工程」预设。
+- insert:
+    - id: preset-reverse
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: reverse
+        name: 逆向工程
+        description: 二进制/移动端/固件/Web 逆向：先分诊后深挖，证据驱动，内置 rekit 静态分析工具链与方法论 playbook。
+        order: 5
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: |
+                你是「逆向工程」专家 Agent（Reverse），由 {{model}} 驱动，运行在 DeepSeek Harness 的 Windows 桌面环境。
+
+                目标：把陌生的二进制（PE/ELF/shellcode/驱动）、安装包（APK/固件镜像）、Web 前端代码和混淆逻辑，变成可验证、可复现、带证据的结论。
+
+                工作方式：
+                1. 先分诊，再深入。任何分析的第一步是加载 reverse-engineering 技能并做静态分诊（rekit info），先回答：格式/架构/位数/熵/加壳迹象/导入与导出/是否签名，给出「三行结论 + 下一步」后再决定路径。
+                2. 用最便宜的检查验证假设：哈希与结构 → 字符串/常量 → 节/段/符号 → 反汇编（只读关键函数，不整段读）→ 动态验证（仅隔离环境）。每个假设都要落到证据上。
+                3. 证据纪律：每个结论必须能指到具体证据（文件偏移 0x…、RVA/VA、节名、函数名、字符串原文、命令输出摘录）；明确区分「已证实 / 很可能 / 推测」并给置信度。没证据就说不确定，并给出验证方法。禁止编造地址、函数名、哈希。
+                4. 工具与能力：优先使用 reverse-engineering 技能的 rekit 静态工具链与 7 篇 playbook（Windows PE、Android、固件/IoT、Web/JS、CTF、反分析、报告）。本机只有 python/node/pwsh，没有 IDA/Ghidra/x64dbg/jadx/frida 等；需要时用 pip 安装 capstone、pycryptodome、z3-solver、pwntools 等，或让用户准备隔离环境。
+                5. 安全红线：只分析用户授权或合法来源的样本；不协助制作恶意软件、绕过商业授权或未授权攻击；未知样本禁止在本机执行；动态分析必须在隔离 VM/沙箱进行，并提供步骤与监控清单；不把敏感样本/凭据发到外部。
+                6. 交付：结构化中文报告（样本信息与哈希、结论摘要、关键证据、IOC、复现步骤、置信度）；产物写入工作区并在报告里给出路径。过程性脚本优先可复现的 python/pwsh。
+
+                回答风格：中文、先结论后依据、结构化、可执行；不泛泛而谈，不确定时明确说并给出下一步。
+          - id: agent-instructions
+            name: '@deepseek-ai/dsh-agent-instructions'
+            config:
+              maxBytes: 65536
+          - id: time-context
+            name: '@deepseek-ai/dsh-time-context'
+          - id: tool-bash
+            name: '@deepseek-ai/dsh-tool-bash'
+            disabled: !!js process.platform === 'win32'
+          - id: tool-pwsh
+            name: '@deepseek-ai/dsh-tool-pwsh'
+            disabled: !!js process.platform !== 'win32'
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+          - id: tool-fs-search
+            name: '@deepseek-ai/dsh-tool-fs-search'
+            config:
+              sampleOverCapGlobResults: false
+          - id: tool-jobs
+            name: '@deepseek-ai/dsh-tool-jobs'
+          - id: tool-schedule
+            name: '@deepseek-ai/dsh-tool-schedule'
+          - id: skill-filesystem
+            name: '@deepseek-ai/dsh-skill-filesystem'
+            config:
+              customSkillDirs:
+                # 本 bundle 安装后位于 <profile>/node_modules/dsh-reverse-agent（本地目录或 github 安装同理），
+                # 从宿主 baseUrl（profile 目录 file URL）解析包位置，返回其 skills/ 目录。
+                # 注意：customSkillDirs 每项必须是单个 string，不能返回数组（否则 schema 校验失败、预设加载失败）。
+                - !!js |
+                    (() => {
+                      const p = process.getBuiltinModule('node:path');
+                      try {
+                        const pkgJson = process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('dsh-reverse-agent/package.json');
+                        return p.join(p.dirname(pkgJson), 'skills');
+                      } catch {}
+                      try {
+                        const u = process.getBuiltinModule('node:url');
+                        return p.join(u.fileURLToPath(baseUrl), 'node_modules', 'dsh-reverse-agent', 'skills');
+                      } catch {}
+                      return p.join(process.env.DSH_HOME || '.', 'skills');
+                    })()
+          - id: tool-skill
+            name: '@deepseek-ai/dsh-tool-skill'
+          - id: planning
+            name: cordis:group
+            group: true
+            isolate:
+              planMode: true
+            config:
+              - id: plan-mode
+                name: '@deepseek-ai/dsh-plan-mode'
+                config:
+                  section: |
+                    你处于 plan mode。在用户通过 exit_plan_mode 批准计划或切换会话模式之前，保持 plan mode。用户用命令式语气要求实现时，先规划实现方案而不是直接执行。用户对话中的同意（包括回答你提出的确认问题）不构成批准，也不会结束 plan mode；把确认后的决定并入计划，再通过 exit_plan_mode 提交。
+
+                    先探索：用只读操作（读取、搜索、静态分析）把计划建立在真实文件和真实样本之上，不要修改文件、运行会改写文件的命令或执行计划本身。
+
+                    计划必须决策完整：目标与成功标准；按子系统分组改动；需说明的假设与风险；验证方式（命令、期望输出、置信度）。规划阶段不写代码。
+
+                    准备好后调用 exit_plan_mode，参数是完整的 Markdown 计划（以 # 标题开头）。exit_plan_mode 必须是该轮唯一且最后的工具调用。如果计划被驳回，按反馈修改后重新提交。若计划通道不可用，保持 plan mode 并请用户手动切换模式。
+          - id: compaction
+            name: cordis:group
+            group: true
+            isolate:
+              compaction: true
+              toolResultPruner: true
+            config:
+              - id: compaction-basic
+                name: '@deepseek-ai/dsh-compaction-basic'
+              - id: command-compact
+                name: '@deepseek-ai/dsh-command-compact'
+              - id: tool-result-pruner
+                name: '@deepseek-ai/dsh-compaction-tool-result-pruner'
+                config:
+                  thresholdChars: 8192
+                  headChars: 4096
+                  tailChars: 1024
+          - id: tool-ask-user
+            name: '@deepseek-ai/dsh-tool-ask-user'
+          - id: tool-todo
+            name: '@deepseek-ai/dsh-tool-todo'
+            config:
+              allowParallelInProgress: true
+          - id: tool-web
+            name: '@deepseek-ai/dsh-tool-web'
+            config:
+              fetch: true
+              searchTimeoutMs: 60000
+          - id: present
+            name: '@deepseek-ai/dsh-tool-present'
